@@ -13,7 +13,7 @@ P7은 코어 앱이 안정된 뒤 붙이는 확장 기능입니다. AI가 실패
 - 이미지 생성 모델을 기본 앱 `.exe` 안에 내장하지 않습니다.
 - 1차 추천 조합은 `FLUX.2-klein-4B` + `BiRefNet` + Replicate입니다.
 - 사용자 API 키 방식 또는 사용자가 직접 실행한 로컬 서버 방식으로 분리합니다.
-- 생성 결과는 필수 에셋 7장 PNG입니다.
+- 생성 결과는 512x512 투명 PNG 필수 에셋 7장입니다.
 - 저장 위치는 `assets/user/`입니다.
 - 생성 실패 시 기존 사용자 에셋을 삭제하지 않습니다.
 - 원본 사진과 임시 파일은 생성 완료 후 즉시 삭제합니다.
@@ -31,7 +31,7 @@ P7은 코어 앱이 안정된 뒤 붙이는 확장 기능입니다. AI가 실패
 9. FLUX.2-klein-4B 생성/편집 요청을 구성합니다.
 10. 7개 포즈별 프롬프트를 정의합니다.
 11. 생성 결과 배경 제거를 수행합니다.
-12. 128x128 투명 PNG 후처리를 합니다.
+12. 512x512 투명 PNG 후처리를 합니다.
 13. 기준점 보정을 합니다.
 14. `assets/user/`에 원자적으로 저장합니다.
 15. 원본/임시 파일을 삭제합니다.
@@ -47,7 +47,7 @@ flowchart TD
     D --> E["포즈별 생성 요청"]
     E --> F["7장 후보 이미지 생성"]
     F --> G["생성 이미지 배경 제거"]
-    G --> H["128x128 투명 PNG 변환"]
+    G --> H["512x512 투명 PNG 변환"]
     H --> I["기준점 보정"]
     I --> J["assets/user 임시 폴더에 저장"]
     J --> K["검증 성공 시 교체"]
@@ -163,9 +163,10 @@ AiAssetProvider
 공통 스타일:
 
 ```text
-128x128 pixel art sprite, transparent background, cute small pet,
+512x512 pixel art sprite, transparent background, cute small pet,
 same animal identity, front-facing desktop toy style,
-small keyboard object in front, consistent body anchor
+small keyboard object in front, consistent body anchor,
+readable after being displayed at 128x128
 ```
 
 완료 기준:
@@ -189,14 +190,15 @@ small keyboard object in front, consistent body anchor
 
 1. 배경 제거
 2. 투명 PNG 변환
-3. 128x128 리사이즈
+3. 512x512 리사이즈/패딩
 4. 픽셀 선명도 유지
 5. 기준점 보정
 6. 파일명 매핑
 
 완료 기준:
 
-- 결과물이 모두 128x128 투명 PNG입니다.
+- 결과물이 모두 512x512 투명 PNG입니다.
+- 128x128 본체 창에 표시했을 때도 형태가 선명합니다.
 - 파일명이 필수 규격과 일치합니다.
 
 ### P7-09. 기준점 보정
@@ -253,7 +255,8 @@ small keyboard object in front, consistent body anchor
 - 사진 3장 미만이면 생성할 수 없는가
 - 생성 성공 시 7장 PNG가 저장되는가
 - 저장된 파일명이 정확한가
-- 모든 PNG가 128x128인가
+- 모든 PNG가 512x512인가
+- 128x128 표시 크기에서도 형태가 선명한가
 - 투명 배경인가
 - 생성 실패 시 기존 사용자 에셋이 유지되는가
 - 임시 파일이 삭제되는가
@@ -266,8 +269,8 @@ small keyboard object in front, consistent body anchor
 - Provider의 파일 보관 정책이 앱의 개인정보 원칙과 충돌할 수 있습니다.
 - 같은 동물 정체성을 7장 모두에서 유지하는 것이 어려울 수 있습니다.
 - 완전 자동 기준점 보정은 생각보다 어렵습니다.
-- 128x128 픽셀 변환에서 결과가 뭉개질 수 있습니다.
+- 512x512에서 128x128로 표시할 때 얇은 디테일이 사라질 수 있습니다.
 
 ## 완료 선언 기준
 
-사용자가 API 키와 반려동물 사진 3~4장을 제공했을 때 7장 128x128 투명 PNG가 `assets/user/`에 안전하게 저장되고, 실패 시 기존 에셋과 기본 앱 동작이 손상되지 않으면 P7은 완료입니다.
+사용자가 API 키와 반려동물 사진 3~4장을 제공했을 때 7장 512x512 투명 PNG가 `assets/user/`에 안전하게 저장되고, 128x128 본체 창에 선명하게 표시되며, 실패 시 기존 에셋과 기본 앱 동작이 손상되지 않으면 P7은 완료입니다.

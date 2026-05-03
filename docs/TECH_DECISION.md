@@ -10,6 +10,7 @@ Typing Animal의 기술 스택을 선택할 때 기준과 1차 권장안을 명�
 - 설치 없이 실행 가능한 포터블 `.exe`
 - 기본 앱은 인터넷 없이 동작
 - 본체 창은 128x128 고정
+- 에셋 원본은 512x512 투명 PNG이며 128x128 창에 맞춰 표시
 - always-on-top 투명 오버레이
 - 작업표시줄 아이콘 필요
 - 전역 키보드 입력 감지 필요
@@ -60,6 +61,7 @@ flowchart TD
 핵심 모듈:
 
 - `main_window`: 128x128 투명 always-on-top 창
+- `asset_renderer`: 512x512 원본 PNG를 128x128 창에 표시
 - `input`: 전역 키보드 입력 감지
 - `animation`: 상태 머신과 프레임 전환
 - `assets`: 에셋 로딩/fallback/검증

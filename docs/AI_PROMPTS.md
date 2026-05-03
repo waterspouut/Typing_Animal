@@ -46,13 +46,16 @@
 아래 문장은 모든 포즈 생성 프롬프트에 공통으로 붙입니다.
 
 ```text
-Create a cute 128x128 pixel art desktop pet sprite based on the reference pet photos.
+Create a cute 512x512 pixel art desktop pet sprite based on the reference pet photos.
 Preserve the same animal identity, fur color, face shape, ears, body shape, and distinctive markings.
 Use a transparent background.
-The pet is in front of a tiny keyboard object.
+The pet is in front of a tiny cute keyboard object with two large soft buttons, one on the left and one on the right.
+The pet and keyboard must be integrated into one sprite frame, not separate layers.
 Keep the body center and keyboard position consistent across all frames.
+For typing poses, make one of the two large keyboard buttons look slightly compressed.
 Use a clean readable pixel art style, not realistic, not painterly, not 3D.
-The sprite must fit inside a 128x128 canvas with no cropped body parts.
+The sprite must fit inside a 512x512 canvas with no cropped body parts.
+The final app displays this sprite inside a 128x128 window, so the silhouette must remain readable after 25% downscaling.
 ```
 
 ## 공통 네거티브 프롬프트
@@ -91,6 +94,7 @@ The pet presses the tiny keyboard with its left front paw.
 The right paw stays slightly raised or resting.
 Make the left paw motion clear but keep the body center fixed.
 The keyboard remains in the exact same position as the idle frame.
+The keyboard is part of the same sprite frame; make the left large keyboard button look pressed, lower, and slightly darker.
 ```
 
 품질 기준:
@@ -106,6 +110,7 @@ The pet presses the tiny keyboard with its right front paw.
 The left paw stays slightly raised or resting.
 Make the right paw motion clear but keep the body center fixed.
 The keyboard remains in the exact same position as the idle frame.
+The keyboard is part of the same sprite frame; make the right large keyboard button look pressed, lower, and slightly darker.
 ```
 
 품질 기준:
@@ -212,7 +217,7 @@ Emphasize a round hedgehog body, small face, tiny paws, and a spiky back silhoue
 5. `nod_off_1`/`nod_off_2`를 한 세트로 검수
 6. `sleep_1`/`sleep_2`를 한 세트로 검수
 7. 배경 제거
-8. 128x128 리사이즈
+8. 512x512 투명 PNG 후처리
 9. 기준점 보정
 10. 7장 전체 통과 시 저장
 
@@ -223,7 +228,8 @@ Emphasize a round hedgehog body, small face, tiny paws, and a spiky back silhoue
 - 파일이 7장 모두 있는가
 - 파일명이 정확한가
 - PNG인가
-- 128x128인가
+- 512x512인가
+- 128x128 표시 크기로 줄여도 형태가 읽히는가
 - 알파 채널이 있는가
 - 완전히 빈 이미지가 아닌가
 - 파일 크기가 비정상적으로 작지 않은가

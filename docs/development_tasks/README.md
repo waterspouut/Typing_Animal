@@ -10,7 +10,7 @@
 | --- | --- | --- |
 | P1 | [Windows 앱 셸](./P1_windows_app_shell.md) | 128x128 투명 최상단 창, 작업표시줄, hover 버튼, 드래그 이동 |
 | P2 | [전역 키보드 입력 감지](./P2_global_keyboard_input.md) | 키 입력 내용 저장 없이 시간/횟수만 감지 |
-| P3 | [애니메이션 상태 머신](./P3_animation_state_machine.md) | typing, idle, nod_off, sleep 상태 전환 |
+| P3 | [애니메이션 상태 머신](./P3_animation_state_machine.md) | 512x512 에셋 렌더링, typing, idle, nod_off, sleep 상태 전환 |
 | P4 | [로컬 저장/설정 기반](./P4_local_storage_settings.md) | 실행 파일 위치 기준 assets/config 저장 구조 |
 | P5 | [설정 UI](./P5_settings_ui.md) | 360x480 최상단 설정창, 동물 선택, API 키 관리 |
 | P6 | [패키징/품질 검증](./P6_packaging_quality.md) | 오프라인 MVP 배포 가능 상태 검증 |
@@ -24,6 +24,7 @@ P1을 시작하기 전에 P0 기술 검증이 끝나 있어야 합니다.
 P0에서 확인해야 할 것:
 
 - 128x128 투명 창을 만들 수 있음
+- 512x512 소스 에셋을 128x128 창에 표시할 수 있음
 - always-on-top이 안정적으로 동작함
 - 작업표시줄 아이콘을 표시할 수 있음
 - 다른 앱에서 발생한 키 입력을 감지할 수 있음

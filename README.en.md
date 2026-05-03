@@ -29,7 +29,9 @@ The core feeling of the app is "cuteness that makes you want to keep typing" and
 
 ## App Behavior Specification
 
-- Window size: Fixed at 128x128
+- Window size: fixed at 128x128
+- Source asset size: 512x512
+- Display behavior: render 512x512 source assets into the 128x128 window
 - Window position: Always on top
 - Window movement: Draggable with the mouse
 - Screen behavior: Not fullscreen; a small overlay that does not interfere with other work
@@ -103,10 +105,14 @@ Each animal requires the following 7 PNG files.
 ## Asset Specification
 
 - Format: Transparent PNG
-- Size: 128x128
+- Source size: 512x512
+- Display size: 128x128
 - Style: Pixel art
+- Goal: keep the app tiny while allowing more detailed smaller-pixel artwork
+- Keyboard: integrated into each frame with the pet, using two large soft buttons instead of many tiny keys
 - Anchor rules:
   - `press_left.png` and `press_right.png` should keep the body center and keyboard position fixed.
+  - `press_left.png` should press the large left button, and `press_right.png` should press the large right button.
   - `nod_off_1.png` and `nod_off_2.png` should only change the head direction naturally.
   - `sleep_1.png` and `sleep_2.png` should keep the body position fixed and only change breathing, snot bubble, and mouth shape.
 
@@ -229,7 +235,7 @@ Generation pipeline:
 4. Convert to pixel style
 5. Generate 7 pose-specific images
 6. Remove generated image backgrounds
-7. Resize to 128x128 transparent PNG
+7. Post-process into 512x512 transparent PNG
 8. Adjust anchors
 9. Save the results to `assets/user/`
 10. Delete uploaded original photos immediately after generation
@@ -266,7 +272,7 @@ Capabilities required for AI asset generation:
 - Preserve identity so the generated results look like the same animal.
 - Generate each of the 7 poses.
 - Convert to pixel style.
-- Post-process into 128x128 transparent PNGs.
+- Post-process into 512x512 transparent PNGs.
 
 Candidate comparison:
 
@@ -362,6 +368,7 @@ Main implementation elements:
 
 - Global keyboard input detection
 - 128x128 transparent always-on-top window
+- 512x512 source asset rendering
 - PNG frame-switching animation
 - Mouse hover button display
 - Mouse drag movement
@@ -375,6 +382,7 @@ First MVP:
 
 - Windows executable
 - 128x128 transparent always-on-top window
+- Render 512x512 source assets inside the 128x128 window
 - Default cat/dog/hedgehog assets
 - Global keyboard input response
 - State transitions for `typing`, `idle`, `nod_off`, and `sleep`

@@ -23,11 +23,12 @@
 | --- | --- |
 | [TECH_DECISION.md](./TECH_DECISION.md) | 기술 스택 선택 기준과 1차 권장안 |
 | [P0_TECH_SPIKE.md](./P0_TECH_SPIKE.md) | 개발 전 기술 검증 항목과 통과 기준 |
-| [ASSET_GUIDE.md](./ASSET_GUIDE.md) | 128x128 픽셀 에셋 제작 규칙 |
+| [ASSET_GUIDE.md](./ASSET_GUIDE.md) | 512x512 소스 에셋 제작 규칙과 128x128 표시 기준 |
 | [AI_PROMPTS.md](./AI_PROMPTS.md) | AI 에셋 생성용 프롬프트/품질 기준 |
 | [QA_CHECKLIST.md](./QA_CHECKLIST.md) | 배포 전 수동 QA 체크리스트 |
 | [PRIVACY.md](./PRIVACY.md) | 키 입력, 사진, API 키 처리 원칙 |
 | [LICENSE_POLICY.md](./LICENSE_POLICY.md) | 코드/에셋 라이선스 정책 |
+| [../src/README.md](../src/README.md) | Rust P0 프로토타입 실행 안내 |
 | [development_tasks/](./development_tasks/README.md) | P1-P8 상세 구현 작업 목록 |
 
 ## 개발 착수 전 최소 준비물
