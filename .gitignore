@@ -1,0 +1,9 @@
+/target/
+/dist/
+*.pdb
+*.ilk
+*.obj
+*.exe
+!resources/app.ico
+config/settings.json
+config/secret.dat
