@@ -13,6 +13,18 @@ Typing Animal이 포터블 앱답게 실행 파일 위치 기준으로 에셋과
 - 마지막 본체 창 위치를 저장하고 다음 실행 시 복원합니다.
 - 쓰기 불가능한 폴더면 오류를 안내하고 저장을 진행하지 않습니다.
 
+## 현재 프로토타입 반영 상태
+
+- 실행 파일 위치 기준으로 `config/`와 `assets/` 기본 디렉토리를 생성합니다.
+- `assets/cat/`, `assets/dog/`, `assets/hedgehog/`, `assets/user/`가 없으면 자동으로 만듭니다.
+- 실행 파일 폴더와 `config/` 폴더에 쓰기 가능한지 시작 시 검사합니다.
+- `config/settings.json`이 없으면 기본 스키마로 생성합니다.
+- `settings.json`이 손상되었거나 스키마가 맞지 않으면 `settings.json.broken`으로 옮기고 기본 설정으로 복구합니다.
+- `selectedAnimal`, `useUserAssets`, `mainWindow`, `settingsWindow`, `apiProvider`, `fastTypingEffectEnabled`를 읽고 씁니다.
+- 앱 종료 시 마지막 본체 창 위치를 저장하되, 선택 동물과 사용자 에셋 설정은 보존합니다.
+- 에셋 로더는 설정의 `useUserAssets`와 `selectedAnimal`을 우선 적용하고, 정상 7장 세트가 없으면 기본 동물 세트로 fallback합니다.
+- 개발 실행 환경에서는 `target/release` 기준 경로와 프로젝트 루트 경로를 함께 검사해, 배포 전에도 프로젝트의 `assets/`를 사용할 수 있게 했습니다.
+
 ## 구현 순서
 
 1. 실행 파일 위치를 계산합니다.

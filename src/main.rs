@@ -8,7 +8,7 @@ use std::os::windows::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::ptr::{null, null_mut};
 use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU64, Ordering};
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 
 type Bool = i32;
 type Dword = u32;
@@ -41,12 +41,23 @@ const SOURCE_TO_WINDOW_SCALE: i32 = SOURCE_ASSET_SIZE / WINDOW_SIZE;
 const PLACEHOLDER_DESIGN_SIZE: i32 = 256;
 const TRANSPARENT_COLOR: Colorref = 0x00ff00ff;
 const CLASS_NAME: &str = "TypingPetPrototypeWindow";
+const SETTINGS_CLASS_NAME: &str = "TypingPetSettingsWindow";
 const WINDOW_TITLE: &str = "TypingPet";
+const SETTINGS_WINDOW_TITLE: &str = "TypingPet Settings";
 
 const WS_POPUP: Dword = 0x8000_0000;
+const WS_CAPTION: Dword = 0x00c0_0000;
+const WS_SYSMENU: Dword = 0x0008_0000;
+const WS_CHILD: Dword = 0x4000_0000;
+const WS_VISIBLE: Dword = 0x1000_0000;
+const WS_TABSTOP: Dword = 0x0001_0000;
+const WS_GROUP: Dword = 0x0002_0000;
+const WS_DISABLED: Dword = 0x0800_0000;
+const WS_BORDER: Dword = 0x0080_0000;
 const WS_EX_LAYERED: Dword = 0x0008_0000;
 const WS_EX_TOPMOST: Dword = 0x0000_0008;
 const WS_EX_APPWINDOW: Dword = 0x0004_0000;
+const WS_EX_CLIENTEDGE: Dword = 0x0000_0200;
 
 const CS_HREDRAW: Uint = 0x0002;
 const CS_VREDRAW: Uint = 0x0001;
@@ -64,6 +75,12 @@ const WM_TIMER: Uint = 0x0113;
 const WM_LBUTTONDOWN: Uint = 0x0201;
 const WM_NCHITTEST: Uint = 0x0084;
 const WM_SETICON: Uint = 0x0080;
+const WM_SETFONT: Uint = 0x0030;
+const WM_COMMAND: Uint = 0x0111;
+const WM_CLOSE: Uint = 0x0010;
+const WM_CTLCOLORBTN: Uint = 0x0135;
+const WM_CTLCOLOREDIT: Uint = 0x0133;
+const WM_CTLCOLORSTATIC: Uint = 0x0138;
 const WM_KEY_PULSE: Uint = 0x8000 + 1;
 const WM_KEYDOWN: Wparam = 0x0100;
 const WM_SYSKEYDOWN: Wparam = 0x0104;
@@ -78,9 +95,24 @@ const HTTRANSPARENT: Lresult = -1;
 const HTCLIENT: Lresult = 1;
 const HTCAPTION: Lresult = 2;
 
+const BS_PUSHBUTTON: Dword = 0x0000_0000;
+const BS_AUTORADIOBUTTON: Dword = 0x0000_0009;
+const BS_GROUPBOX: Dword = 0x0000_0007;
+const ES_PASSWORD: Dword = 0x0000_0020;
+const ES_AUTOHSCROLL: Dword = 0x0000_0080;
+const BM_SETCHECK: Uint = 0x00f1;
+const BST_UNCHECKED: Wparam = 0;
+const BST_CHECKED: Wparam = 1;
+
 const WH_KEYBOARD_LL: i32 = 13;
 const TIMER_ID: usize = 1;
 const TIMER_MS: Uint = 50;
+const SETTINGS_WINDOW_WIDTH: i32 = 360;
+const SETTINGS_WINDOW_HEIGHT: i32 = 480;
+const DEFAULT_GUI_FONT: i32 = 17;
+const SETTINGS_BG_COLOR: Colorref = 0x00f7f7f7;
+const SETTINGS_INPUT_BG_COLOR: Colorref = 0x00ffffff;
+const SETTINGS_TEXT_COLOR: Colorref = 0x00181818;
 const RECENT_KEY_WINDOW_MS: u64 = 2_000;
 const RECENT_KEY_BUFFER_SIZE: usize = 64;
 const FRAME_COUNT: usize = 7;
@@ -112,8 +144,25 @@ static RECENT_KEY_TIMES_MS: [AtomicU64; RECENT_KEY_BUFFER_SIZE] =
     [const { AtomicU64::new(0) }; RECENT_KEY_BUFFER_SIZE];
 static IS_HOVERED: AtomicBool = AtomicBool::new(false);
 static LAST_VISUAL_FRAME_INDEX: AtomicU64 = AtomicU64::new(u64::MAX);
+static SETTINGS_HWND: AtomicIsize = AtomicIsize::new(0);
 static SETTINGS_PATH: OnceLock<PathBuf> = OnceLock::new();
-static ASSET_CACHE: OnceLock<Option<AssetSet>> = OnceLock::new();
+static APP_SETTINGS: OnceLock<Mutex<AppSettings>> = OnceLock::new();
+static ASSET_CACHE: OnceLock<Mutex<Option<AssetSet>>> = OnceLock::new();
+static SETTINGS_BG_BRUSH: OnceLock<Hbrush> = OnceLock::new();
+static SETTINGS_INPUT_BG_BRUSH: OnceLock<Hbrush> = OnceLock::new();
+
+const ID_ANIMAL_CAT: i32 = 1001;
+const ID_ANIMAL_DOG: i32 = 1002;
+const ID_ANIMAL_HEDGEHOG: i32 = 1003;
+const ID_ANIMAL_USER: i32 = 1004;
+const ID_RESTORE_DEFAULTS: i32 = 1010;
+const ID_PROVIDER_REPLICATE: i32 = 1020;
+const ID_PROVIDER_LOCAL: i32 = 1021;
+const ID_API_KEY_EDIT: i32 = 1030;
+const ID_API_KEY_SAVE: i32 = 1031;
+const ID_API_KEY_DELETE: i32 = 1032;
+const ID_AI_GENERATE: i32 = 1033;
+const ID_STATUS_LABEL: i32 = 1040;
 
 const REQUIRED_FRAME_FILES: [&str; FRAME_COUNT] = [
     "idle.png",
@@ -124,6 +173,97 @@ const REQUIRED_FRAME_FILES: [&str; FRAME_COUNT] = [
     "sleep_1.png",
     "sleep_2.png",
 ];
+
+#[derive(Clone)]
+struct AppSettings {
+    selected_animal: String,
+    use_user_assets: bool,
+    main_window_x: Option<i32>,
+    main_window_y: Option<i32>,
+    settings_window_x: Option<i32>,
+    settings_window_y: Option<i32>,
+    api_provider: String,
+    fast_typing_effect_enabled: bool,
+}
+
+impl Default for AppSettings {
+    fn default() -> Self {
+        Self {
+            selected_animal: "cat".to_string(),
+            use_user_assets: false,
+            main_window_x: None,
+            main_window_y: None,
+            settings_window_x: None,
+            settings_window_y: None,
+            api_provider: "replicate".to_string(),
+            fast_typing_effect_enabled: false,
+        }
+    }
+}
+
+impl AppSettings {
+    fn main_window_position(&self) -> Option<(i32, i32)> {
+        let x = self.main_window_x?;
+        let y = self.main_window_y?;
+
+        if is_position_visible(x, y) {
+            Some((x, y))
+        } else {
+            None
+        }
+    }
+
+    fn set_main_window_position(&mut self, x: i32, y: i32) {
+        self.main_window_x = Some(x);
+        self.main_window_y = Some(y);
+    }
+
+    fn settings_window_position(&self) -> Option<(i32, i32)> {
+        let x = self.settings_window_x?;
+        let y = self.settings_window_y?;
+
+        if is_window_position_visible(x, y, SETTINGS_WINDOW_WIDTH, SETTINGS_WINDOW_HEIGHT) {
+            Some((x, y))
+        } else {
+            None
+        }
+    }
+
+    fn set_settings_window_position(&mut self, x: i32, y: i32) {
+        self.settings_window_x = Some(x);
+        self.settings_window_y = Some(y);
+    }
+
+    fn to_json(&self) -> String {
+        format!(
+            concat!(
+                "{{\n",
+                "  \"schemaVersion\": 1,\n",
+                "  \"selectedAnimal\": \"{}\",\n",
+                "  \"useUserAssets\": {},\n",
+                "  \"mainWindow\": {{\n",
+                "    \"x\": {},\n",
+                "    \"y\": {}\n",
+                "  }},\n",
+                "  \"settingsWindow\": {{\n",
+                "    \"x\": {},\n",
+                "    \"y\": {}\n",
+                "  }},\n",
+                "  \"apiProvider\": \"{}\",\n",
+                "  \"fastTypingEffectEnabled\": {}\n",
+                "}}\n"
+            ),
+            escape_json_string(&sanitize_animal_name(&self.selected_animal)),
+            json_bool(self.use_user_assets),
+            json_optional_i32(self.main_window_x),
+            json_optional_i32(self.main_window_y),
+            json_optional_i32(self.settings_window_x),
+            json_optional_i32(self.settings_window_y),
+            escape_json_string(&sanitize_api_provider(&self.api_provider)),
+            json_bool(self.fast_typing_effect_enabled),
+        )
+    }
+}
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -219,6 +359,12 @@ struct BitmapInfo {
     bmi_colors: [Dword; 1],
 }
 
+#[repr(C)]
+struct DataBlob {
+    cb_data: Dword,
+    pb_data: *mut u8,
+}
+
 #[link(name = "user32")]
 extern "system" {
     fn RegisterClassW(lp_wnd_class: *const WndClassW) -> Word;
@@ -300,6 +446,11 @@ extern "system" {
         f_win_ini: Uint,
     ) -> Bool;
     fn MessageBoxW(hwnd: Hwnd, lp_text: *const u16, lp_caption: *const u16, u_type: Uint) -> i32;
+    fn GetDlgItem(hwnd: Hwnd, id: i32) -> Hwnd;
+    fn SetWindowTextW(hwnd: Hwnd, lp_string: *const u16) -> Bool;
+    fn GetWindowTextW(hwnd: Hwnd, lp_string: *mut u16, n_max_count: i32) -> i32;
+    fn EnableWindow(hwnd: Hwnd, b_enable: Bool) -> Bool;
+    fn SetForegroundWindow(hwnd: Hwnd) -> Bool;
     fn LoadIconW(h_instance: Hinstance, lp_icon_name: *const u16) -> Hicon;
     fn LoadCursorW(h_instance: Hinstance, lp_cursor_name: *const u16) -> Hcursor;
     fn LoadImageW(
@@ -327,7 +478,10 @@ extern "system" {
     ) -> Hgdiobj;
     fn DeleteDC(hdc: Hdc) -> Bool;
     fn DeleteObject(ho: Hgdiobj) -> Bool;
+    fn GetStockObject(i: i32) -> Hgdiobj;
     fn FillRect(hdc: Hdc, lprc: *const Rect, hbr: Hbrush) -> i32;
+    fn SetBkColor(hdc: Hdc, color: Colorref) -> Colorref;
+    fn SetTextColor(hdc: Hdc, color: Colorref) -> Colorref;
     fn CreatePen(style: i32, width: i32, color: Colorref) -> Hgdiobj;
     fn SelectObject(hdc: Hdc, h: Hgdiobj) -> Hgdiobj;
     fn MoveToEx(hdc: Hdc, x: i32, y: i32, lppt: *mut Point) -> Bool;
@@ -338,6 +492,20 @@ extern "system" {
 extern "system" {
     fn GetModuleHandleW(lp_module_name: *const u16) -> Hinstance;
     fn GetTickCount64() -> u64;
+    fn LocalFree(h_mem: *mut c_void) -> *mut c_void;
+}
+
+#[link(name = "crypt32")]
+extern "system" {
+    fn CryptProtectData(
+        p_data_in: *mut DataBlob,
+        sz_data_descr: *const u16,
+        p_optional_entropy: *mut DataBlob,
+        pv_reserved: *mut c_void,
+        p_prompt_struct: *mut c_void,
+        dw_flags: Dword,
+        p_data_out: *mut DataBlob,
+    ) -> Bool;
 }
 
 #[link(name = "gdiplus")]
@@ -555,9 +723,11 @@ unsafe fn run() -> Result<(), String> {
     let _ = SetProcessDPIAware();
 
     let settings_path = prepare_runtime_config()?;
+    let settings = load_or_recover_settings(&settings_path)?;
     let _ = SETTINGS_PATH.set(settings_path.clone());
     let _gdiplus = start_gdiplus()?;
-    let _ = ASSET_CACHE.set(load_asset_cache(&settings_path));
+    let _ = APP_SETTINGS.set(Mutex::new(settings.clone()));
+    let _ = ASSET_CACHE.set(Mutex::new(load_asset_cache(&settings)));
 
     let instance = GetModuleHandleW(null());
     if instance == 0 {
@@ -584,7 +754,27 @@ unsafe fn run() -> Result<(), String> {
         return Err("창 클래스를 만들 수 없어요.".to_string());
     }
 
-    let (x, y) = read_saved_position(&settings_path).unwrap_or_else(|| initial_position());
+    let settings_class_name = wide(SETTINGS_CLASS_NAME);
+    let settings_wnd_class = WndClassW {
+        style: CS_HREDRAW | CS_VREDRAW,
+        lpfn_wnd_proc: Some(settings_wnd_proc),
+        cb_cls_extra: 0,
+        cb_wnd_extra: 0,
+        h_instance: instance,
+        h_icon: class_icon,
+        h_cursor: LoadCursorW(0, IDC_ARROW as *const u16),
+        hbr_background: settings_background_brush(),
+        lpsz_menu_name: null(),
+        lpsz_class_name: settings_class_name.as_ptr(),
+    };
+
+    if RegisterClassW(&settings_wnd_class) == 0 {
+        return Err("설정창을 만들 준비를 못 했어요.".to_string());
+    }
+
+    let (x, y) = settings
+        .main_window_position()
+        .unwrap_or_else(|| initial_position());
     let hwnd = CreateWindowExW(
         WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_APPWINDOW,
         class_name.as_ptr(),
@@ -676,6 +866,707 @@ fn find_app_icon_path() -> Option<PathBuf> {
     candidates.into_iter().find(|path| path.is_file())
 }
 
+unsafe fn open_settings_window(owner: Hwnd) {
+    let existing = SETTINGS_HWND.load(Ordering::SeqCst);
+    if existing != 0 {
+        ShowWindow(existing, SW_SHOW);
+        keep_window_topmost(existing, SWP_SHOWWINDOW);
+        SetForegroundWindow(existing);
+        return;
+    }
+
+    let instance = GetModuleHandleW(null());
+    if instance == 0 {
+        message_box(owner, "설정창을 열 준비를 못 했어요.", "TypingPet");
+        return;
+    }
+
+    let class_name = wide(SETTINGS_CLASS_NAME);
+    let title = wide(SETTINGS_WINDOW_TITLE);
+    let (x, y) = settings_window_initial_position(owner);
+    let hwnd = CreateWindowExW(
+        WS_EX_TOPMOST,
+        class_name.as_ptr(),
+        title.as_ptr(),
+        WS_POPUP | WS_CAPTION | WS_SYSMENU,
+        x,
+        y,
+        SETTINGS_WINDOW_WIDTH,
+        SETTINGS_WINDOW_HEIGHT,
+        owner,
+        0,
+        instance,
+        null_mut(),
+    );
+
+    if hwnd == 0 {
+        message_box(owner, "설정창이 살짝 숨어버렸어요.", "TypingPet");
+        return;
+    }
+
+    SETTINGS_HWND.store(hwnd, Ordering::SeqCst);
+    apply_window_icons(hwnd);
+    create_settings_controls(hwnd);
+    sync_settings_controls(hwnd);
+    set_status(hwnd, &current_asset_status_message());
+    keep_window_topmost(hwnd, SWP_SHOWWINDOW);
+    ShowWindow(hwnd, SW_SHOW);
+    UpdateWindow(hwnd);
+}
+
+unsafe fn settings_window_initial_position(owner: Hwnd) -> (i32, i32) {
+    if let Some((x, y)) = current_settings_clone().settings_window_position() {
+        return (x, y);
+    }
+
+    let mut owner_rect: Rect = zeroed();
+    if owner != 0 && GetWindowRect(owner, &mut owner_rect) != 0 {
+        let right_side = (owner_rect.right + 8, owner_rect.top);
+        if is_window_position_visible(
+            right_side.0,
+            right_side.1,
+            SETTINGS_WINDOW_WIDTH,
+            SETTINGS_WINDOW_HEIGHT,
+        ) {
+            return right_side;
+        }
+
+        let left_side = (owner_rect.left - SETTINGS_WINDOW_WIDTH - 8, owner_rect.top);
+        if is_window_position_visible(
+            left_side.0,
+            left_side.1,
+            SETTINGS_WINDOW_WIDTH,
+            SETTINGS_WINDOW_HEIGHT,
+        ) {
+            return left_side;
+        }
+    }
+
+    let mut work_area: Rect = zeroed();
+    if SystemParametersInfoW(
+        SPI_GETWORKAREA,
+        0,
+        &mut work_area as *mut Rect as *mut c_void,
+        0,
+    ) != 0
+    {
+        (
+            work_area.right - SETTINGS_WINDOW_WIDTH - 24,
+            work_area.bottom - SETTINGS_WINDOW_HEIGHT - 24,
+        )
+    } else {
+        (160, 160)
+    }
+}
+
+unsafe fn create_settings_controls(hwnd: Hwnd) {
+    create_control(hwnd, "BUTTON", "동물", BS_GROUPBOX, 12, 12, 320, 126, 0, 0);
+    create_control(
+        hwnd,
+        "BUTTON",
+        "고양이",
+        BS_AUTORADIOBUTTON | WS_TABSTOP | WS_GROUP,
+        30,
+        42,
+        130,
+        24,
+        ID_ANIMAL_CAT,
+        0,
+    );
+    create_control(
+        hwnd,
+        "BUTTON",
+        "강아지",
+        BS_AUTORADIOBUTTON | WS_TABSTOP,
+        180,
+        42,
+        120,
+        24,
+        ID_ANIMAL_DOG,
+        0,
+    );
+    create_control(
+        hwnd,
+        "BUTTON",
+        "고슴도치",
+        BS_AUTORADIOBUTTON | WS_TABSTOP,
+        30,
+        72,
+        130,
+        24,
+        ID_ANIMAL_HEDGEHOG,
+        0,
+    );
+    create_control(
+        hwnd,
+        "BUTTON",
+        "내 반려동물",
+        BS_AUTORADIOBUTTON | WS_TABSTOP,
+        180,
+        72,
+        130,
+        24,
+        ID_ANIMAL_USER,
+        0,
+    );
+    create_control(
+        hwnd,
+        "BUTTON",
+        "기본 에셋으로 복구",
+        BS_PUSHBUTTON | WS_TABSTOP,
+        30,
+        102,
+        160,
+        28,
+        ID_RESTORE_DEFAULTS,
+        0,
+    );
+
+    create_control(
+        hwnd,
+        "BUTTON",
+        "AI 에셋 생성",
+        BS_GROUPBOX,
+        12,
+        154,
+        320,
+        218,
+        0,
+        0,
+    );
+    create_control(hwnd, "STATIC", "Provider", 0, 30, 182, 120, 20, 0, 0);
+    create_control(
+        hwnd,
+        "BUTTON",
+        "Replicate",
+        BS_AUTORADIOBUTTON | WS_TABSTOP | WS_GROUP,
+        30,
+        206,
+        130,
+        24,
+        ID_PROVIDER_REPLICATE,
+        0,
+    );
+    create_control(
+        hwnd,
+        "BUTTON",
+        "Local",
+        BS_AUTORADIOBUTTON | WS_TABSTOP,
+        180,
+        206,
+        120,
+        24,
+        ID_PROVIDER_LOCAL,
+        0,
+    );
+    create_control(hwnd, "STATIC", "API 키", 0, 30, 240, 120, 20, 0, 0);
+    create_control(
+        hwnd,
+        "EDIT",
+        "",
+        WS_TABSTOP | WS_BORDER | ES_PASSWORD | ES_AUTOHSCROLL,
+        30,
+        264,
+        280,
+        24,
+        ID_API_KEY_EDIT,
+        WS_EX_CLIENTEDGE,
+    );
+    create_control(
+        hwnd,
+        "BUTTON",
+        "저장",
+        BS_PUSHBUTTON | WS_TABSTOP,
+        30,
+        302,
+        82,
+        28,
+        ID_API_KEY_SAVE,
+        0,
+    );
+    create_control(
+        hwnd,
+        "BUTTON",
+        "삭제",
+        BS_PUSHBUTTON | WS_TABSTOP,
+        122,
+        302,
+        82,
+        28,
+        ID_API_KEY_DELETE,
+        0,
+    );
+    create_control(
+        hwnd,
+        "BUTTON",
+        "P7에서 만들기",
+        BS_PUSHBUTTON | WS_TABSTOP | WS_DISABLED,
+        214,
+        302,
+        96,
+        28,
+        ID_AI_GENERATE,
+        0,
+    );
+    create_control(
+        hwnd,
+        "STATIC",
+        "사진 업로드와 7장 자동 생성은 P7에서 연결할게요.",
+        0,
+        30,
+        342,
+        280,
+        24,
+        0,
+        0,
+    );
+
+    create_control(hwnd, "STATIC", "", 0, 18, 388, 312, 46, ID_STATUS_LABEL, 0);
+}
+
+unsafe fn create_control(
+    parent: Hwnd,
+    class_name: &str,
+    text: &str,
+    style: Dword,
+    x: i32,
+    y: i32,
+    width: i32,
+    height: i32,
+    id: i32,
+    ex_style: Dword,
+) -> Hwnd {
+    let class_name = wide(class_name);
+    let text = wide(text);
+    let hwnd = CreateWindowExW(
+        ex_style,
+        class_name.as_ptr(),
+        text.as_ptr(),
+        WS_CHILD | WS_VISIBLE | style,
+        x,
+        y,
+        width,
+        height,
+        parent,
+        id as Hmenu,
+        GetModuleHandleW(null()),
+        null_mut(),
+    );
+
+    apply_default_font(hwnd);
+    hwnd
+}
+
+unsafe extern "system" fn settings_wnd_proc(
+    hwnd: Hwnd,
+    msg: Uint,
+    w_param: Wparam,
+    l_param: Lparam,
+) -> Lresult {
+    match msg {
+        WM_ERASEBKGND => {
+            paint_settings_background(w_param as Hdc);
+            1
+        }
+        WM_CTLCOLORSTATIC | WM_CTLCOLORBTN => {
+            SetTextColor(w_param as Hdc, SETTINGS_TEXT_COLOR);
+            SetBkColor(w_param as Hdc, SETTINGS_BG_COLOR);
+            settings_background_brush() as Lresult
+        }
+        WM_CTLCOLOREDIT => {
+            SetTextColor(w_param as Hdc, SETTINGS_TEXT_COLOR);
+            SetBkColor(w_param as Hdc, SETTINGS_INPUT_BG_COLOR);
+            settings_input_background_brush() as Lresult
+        }
+        WM_COMMAND => {
+            handle_settings_command(hwnd, loword(w_param) as i32);
+            0
+        }
+        WM_CLOSE => {
+            save_settings_window_position(hwnd);
+            SETTINGS_HWND.store(0, Ordering::SeqCst);
+            DestroyWindow(hwnd);
+            0
+        }
+        WM_DESTROY => {
+            SETTINGS_HWND
+                .compare_exchange(hwnd, 0, Ordering::SeqCst, Ordering::SeqCst)
+                .ok();
+            0
+        }
+        _ => DefWindowProcW(hwnd, msg, w_param, l_param),
+    }
+}
+
+unsafe fn paint_settings_background(hdc: Hdc) {
+    let rect = Rect {
+        left: 0,
+        top: 0,
+        right: SETTINGS_WINDOW_WIDTH,
+        bottom: SETTINGS_WINDOW_HEIGHT,
+    };
+    FillRect(hdc, &rect, settings_background_brush());
+}
+
+unsafe fn settings_background_brush() -> Hbrush {
+    *SETTINGS_BG_BRUSH.get_or_init(|| CreateSolidBrush(SETTINGS_BG_COLOR))
+}
+
+unsafe fn settings_input_background_brush() -> Hbrush {
+    *SETTINGS_INPUT_BG_BRUSH.get_or_init(|| CreateSolidBrush(SETTINGS_INPUT_BG_COLOR))
+}
+
+unsafe fn apply_default_font(hwnd: Hwnd) {
+    if hwnd != 0 {
+        let font = GetStockObject(DEFAULT_GUI_FONT);
+        if font != 0 {
+            SendMessageW(hwnd, WM_SETFONT, font as Wparam, 1);
+        }
+    }
+}
+
+unsafe fn handle_settings_command(hwnd: Hwnd, id: i32) {
+    match id {
+        ID_ANIMAL_CAT => select_default_animal(hwnd, "cat"),
+        ID_ANIMAL_DOG => select_default_animal(hwnd, "dog"),
+        ID_ANIMAL_HEDGEHOG => select_default_animal(hwnd, "hedgehog"),
+        ID_ANIMAL_USER => select_user_assets(hwnd),
+        ID_RESTORE_DEFAULTS => restore_default_assets(hwnd),
+        ID_PROVIDER_REPLICATE => select_api_provider(hwnd, "replicate"),
+        ID_PROVIDER_LOCAL => select_api_provider(hwnd, "local"),
+        ID_API_KEY_SAVE => save_api_key_from_ui(hwnd),
+        ID_API_KEY_DELETE => delete_api_key_from_ui(hwnd),
+        ID_AI_GENERATE => set_status(hwnd, "AI 생성은 P7에서 만나요. 조금만 기다려줘요!"),
+        _ => {}
+    }
+}
+
+unsafe fn select_default_animal(hwnd: Hwnd, animal: &str) {
+    if !asset_set_available(animal) {
+        set_status(
+            hwnd,
+            &format!("{} 에셋은 아직 준비 중이에요.", animal_label(animal)),
+        );
+        sync_settings_controls(hwnd);
+        return;
+    }
+
+    match update_settings(|settings| {
+        settings.selected_animal = animal.to_string();
+        settings.use_user_assets = false;
+    }) {
+        Ok(_) => {
+            reload_asset_cache();
+            sync_settings_controls(hwnd);
+            set_status(hwnd, &format!("{} 친구로 바꿨어요.", animal_label(animal)));
+        }
+        Err(message) => set_status(hwnd, &message),
+    }
+}
+
+unsafe fn select_user_assets(hwnd: Hwnd) {
+    if !asset_set_available("user") {
+        set_status(hwnd, "내 반려동물 에셋 7장이 아직 없어요.");
+        sync_settings_controls(hwnd);
+        return;
+    }
+
+    match update_settings(|settings| {
+        settings.selected_animal = "user".to_string();
+        settings.use_user_assets = true;
+    }) {
+        Ok(_) => {
+            reload_asset_cache();
+            sync_settings_controls(hwnd);
+            set_status(hwnd, "내 반려동물 에셋을 적용했어요.");
+        }
+        Err(message) => set_status(hwnd, &message),
+    }
+}
+
+unsafe fn restore_default_assets(hwnd: Hwnd) {
+    let current = current_settings_clone();
+    let next_animal =
+        if current.selected_animal != "user" && asset_set_available(&current.selected_animal) {
+            current.selected_animal
+        } else {
+            first_available_default_animal()
+        };
+
+    match update_settings(|settings| {
+        settings.selected_animal = next_animal.clone();
+        settings.use_user_assets = false;
+    }) {
+        Ok(_) => {
+            reload_asset_cache();
+            sync_settings_controls(hwnd);
+            set_status(hwnd, "기본 에셋으로 돌아왔어요.");
+        }
+        Err(message) => set_status(hwnd, &message),
+    }
+}
+
+unsafe fn select_api_provider(hwnd: Hwnd, provider: &str) {
+    match update_settings(|settings| {
+        settings.api_provider = provider.to_string();
+    }) {
+        Ok(_) => {
+            sync_settings_controls(hwnd);
+            set_status(hwnd, "AI Provider를 기억해둘게요.");
+        }
+        Err(message) => set_status(hwnd, &message),
+    }
+}
+
+unsafe fn save_api_key_from_ui(hwnd: Hwnd) {
+    let edit = GetDlgItem(hwnd, ID_API_KEY_EDIT);
+    let api_key = window_text(edit).trim().to_string();
+    if api_key.is_empty() {
+        set_status(hwnd, "API 키가 비어 있어요.");
+        return;
+    }
+
+    match save_api_key_secret(&api_key) {
+        Ok(()) => {
+            set_text(edit, "");
+            set_status(hwnd, "API 키를 안전하게 저장했어요.");
+        }
+        Err(message) => set_status(hwnd, &message),
+    }
+}
+
+unsafe fn delete_api_key_from_ui(hwnd: Hwnd) {
+    match delete_api_key_secret() {
+        Ok(()) => set_status(hwnd, "저장된 API 키를 지웠어요."),
+        Err(message) => set_status(hwnd, &message),
+    }
+}
+
+unsafe fn sync_settings_controls(hwnd: Hwnd) {
+    let settings = current_settings_clone();
+    let cat_available = asset_set_available("cat");
+    let dog_available = asset_set_available("dog");
+    let hedgehog_available = asset_set_available("hedgehog");
+    let user_available = asset_set_available("user");
+
+    set_enabled(hwnd, ID_ANIMAL_CAT, cat_available);
+    set_enabled(hwnd, ID_ANIMAL_DOG, dog_available);
+    set_enabled(hwnd, ID_ANIMAL_HEDGEHOG, hedgehog_available);
+    set_enabled(hwnd, ID_ANIMAL_USER, user_available);
+
+    let checked_animal = if settings.use_user_assets && user_available {
+        "user".to_string()
+    } else if asset_set_available(&settings.selected_animal) {
+        settings.selected_animal.clone()
+    } else {
+        first_available_default_animal()
+    };
+
+    set_radio_checked(hwnd, ID_ANIMAL_CAT, checked_animal == "cat");
+    set_radio_checked(hwnd, ID_ANIMAL_DOG, checked_animal == "dog");
+    set_radio_checked(hwnd, ID_ANIMAL_HEDGEHOG, checked_animal == "hedgehog");
+    set_radio_checked(hwnd, ID_ANIMAL_USER, checked_animal == "user");
+
+    let provider = sanitize_api_provider(&settings.api_provider);
+    set_radio_checked(hwnd, ID_PROVIDER_REPLICATE, provider == "replicate");
+    set_radio_checked(hwnd, ID_PROVIDER_LOCAL, provider == "local");
+}
+
+unsafe fn set_radio_checked(parent: Hwnd, id: i32, checked: bool) {
+    let control = GetDlgItem(parent, id);
+    if control != 0 {
+        SendMessageW(
+            control,
+            BM_SETCHECK,
+            if checked { BST_CHECKED } else { BST_UNCHECKED },
+            0,
+        );
+    }
+}
+
+unsafe fn set_enabled(parent: Hwnd, id: i32, enabled: bool) {
+    let control = GetDlgItem(parent, id);
+    if control != 0 {
+        EnableWindow(control, if enabled { 1 } else { 0 });
+    }
+}
+
+unsafe fn set_status(parent: Hwnd, text: &str) {
+    let status = GetDlgItem(parent, ID_STATUS_LABEL);
+    if status != 0 {
+        set_text(status, text);
+    }
+}
+
+unsafe fn set_text(hwnd: Hwnd, text: &str) {
+    let text = wide(text);
+    SetWindowTextW(hwnd, text.as_ptr());
+}
+
+unsafe fn window_text(hwnd: Hwnd) -> String {
+    if hwnd == 0 {
+        return String::new();
+    }
+
+    let mut buffer = vec![0u16; 4096];
+    let len = GetWindowTextW(hwnd, buffer.as_mut_ptr(), buffer.len() as i32);
+    if len <= 0 {
+        String::new()
+    } else {
+        String::from_utf16_lossy(&buffer[..len as usize])
+    }
+}
+
+unsafe fn reload_asset_cache() {
+    let settings = current_settings_clone();
+    let next = load_asset_cache(&settings);
+
+    if let Some(cache) = ASSET_CACHE.get() {
+        if let Ok(mut cache) = cache.lock() {
+            *cache = next;
+        }
+    }
+
+    LAST_VISUAL_FRAME_INDEX.store(u64::MAX, Ordering::Relaxed);
+    let hwnd = MAIN_HWND.load(Ordering::SeqCst);
+    if hwnd != 0 {
+        render_layered_window(hwnd);
+    }
+}
+
+unsafe fn asset_set_available(animal: &str) -> bool {
+    let animal = sanitize_animal_name(animal);
+    find_asset_roots().iter().any(|root| {
+        let dir = root.join(&animal);
+        AssetSet::load(animal.clone(), &dir).is_ok()
+    })
+}
+
+unsafe fn first_available_default_animal() -> String {
+    for animal in ["cat", "dog", "hedgehog"] {
+        if asset_set_available(animal) {
+            return animal.to_string();
+        }
+    }
+
+    "cat".to_string()
+}
+
+fn animal_label(animal: &str) -> &'static str {
+    match sanitize_animal_name(animal).as_str() {
+        "cat" => "고양이",
+        "dog" => "강아지",
+        "hedgehog" => "고슴도치",
+        "user" => "내 반려동물",
+        _ => "친구",
+    }
+}
+
+unsafe fn current_asset_status_message() -> String {
+    let settings = current_settings_clone();
+    if settings.use_user_assets && asset_set_available("user") {
+        "내 반려동물 에셋을 쓰고 있어요.".to_string()
+    } else {
+        let selected_animal = if asset_set_available(&settings.selected_animal) {
+            settings.selected_animal
+        } else {
+            first_available_default_animal()
+        };
+        format!(
+            "{} 친구가 키보드 앞에 있어요.",
+            animal_label(&selected_animal)
+        )
+    }
+}
+
+fn current_settings_clone() -> AppSettings {
+    if let Some(settings) = APP_SETTINGS.get() {
+        if let Ok(settings) = settings.lock() {
+            return settings.clone();
+        }
+    }
+
+    SETTINGS_PATH
+        .get()
+        .and_then(|path| read_settings(path))
+        .unwrap_or_default()
+}
+
+fn update_settings(mutator: impl FnOnce(&mut AppSettings)) -> Result<AppSettings, String> {
+    let settings_path = SETTINGS_PATH.get().ok_or_else(cannot_save_message)?;
+
+    if let Some(settings) = APP_SETTINGS.get() {
+        let mut settings = settings
+            .lock()
+            .map_err(|_| "설정을 잠깐 만질 수 없어요.".to_string())?;
+        mutator(&mut settings);
+        write_settings(settings_path, &settings)?;
+        Ok(settings.clone())
+    } else {
+        let mut settings = read_settings(settings_path).unwrap_or_default();
+        mutator(&mut settings);
+        write_settings(settings_path, &settings)?;
+        Ok(settings)
+    }
+}
+
+unsafe fn save_settings_window_position(hwnd: Hwnd) {
+    let mut rect: Rect = zeroed();
+    if GetWindowRect(hwnd, &mut rect) != 0 {
+        let _ = update_settings(|settings| {
+            settings.set_settings_window_position(rect.left, rect.top);
+        });
+    }
+}
+
+unsafe fn save_api_key_secret(api_key: &str) -> Result<(), String> {
+    let path = secret_path().ok_or_else(cannot_save_message)?;
+    let mut input_bytes = api_key.as_bytes().to_vec();
+    let mut input = DataBlob {
+        cb_data: input_bytes.len() as Dword,
+        pb_data: input_bytes.as_mut_ptr(),
+    };
+    let mut output = DataBlob {
+        cb_data: 0,
+        pb_data: null_mut(),
+    };
+    let description = wide("TypingPet API Key");
+
+    let ok = CryptProtectData(
+        &mut input,
+        description.as_ptr(),
+        null_mut(),
+        null_mut(),
+        null_mut(),
+        0,
+        &mut output,
+    );
+
+    if ok == 0 || output.pb_data.is_null() || output.cb_data == 0 {
+        return Err("API 키를 저장하지 못했어요.".to_string());
+    }
+
+    let protected = std::slice::from_raw_parts(output.pb_data, output.cb_data as usize);
+    let result = fs::write(path, protected).map_err(|_| cannot_save_message());
+    let _ = LocalFree(output.pb_data as *mut c_void);
+    result
+}
+
+fn delete_api_key_secret() -> Result<(), String> {
+    let path = secret_path().ok_or_else(cannot_save_message)?;
+    if path.exists() {
+        fs::remove_file(path).map_err(|_| cannot_save_message())?;
+    }
+
+    Ok(())
+}
+
+fn secret_path() -> Option<PathBuf> {
+    SETTINGS_PATH
+        .get()
+        .and_then(|path| path.parent().map(|dir| dir.join("secret.dat")))
+}
+
 unsafe fn start_gdiplus() -> Result<GdiplusSession, String> {
     let input = GdiplusStartupInput {
         gdiplus_version: 1,
@@ -693,23 +1584,30 @@ unsafe fn start_gdiplus() -> Result<GdiplusSession, String> {
     }
 }
 
-unsafe fn load_asset_cache(settings_path: &Path) -> Option<AssetSet> {
-    let selected = read_selected_animal(settings_path);
+unsafe fn load_asset_cache(settings: &AppSettings) -> Option<AssetSet> {
     let mut animals = Vec::new();
 
-    if let Some(animal) = selected {
-        push_unique_animal(&mut animals, animal);
+    if settings.use_user_assets {
+        push_unique_animal(&mut animals, "user".to_string());
     }
+
+    push_unique_animal(&mut animals, settings.selected_animal.clone());
 
     for animal in ["cat", "dog", "hedgehog"] {
         push_unique_animal(&mut animals, animal.to_string());
     }
 
-    let assets_root = find_assets_root()?;
+    let asset_roots = find_asset_roots();
+    if asset_roots.is_empty() {
+        return None;
+    }
+
     for animal in animals {
-        let dir = assets_root.join(&animal);
-        if let Ok(asset_set) = AssetSet::load(animal, &dir) {
-            return Some(asset_set);
+        for assets_root in &asset_roots {
+            let dir = assets_root.join(&animal);
+            if let Ok(asset_set) = AssetSet::load(animal.clone(), &dir) {
+                return Some(asset_set);
+            }
         }
     }
 
@@ -727,11 +1625,15 @@ fn push_unique_animal(animals: &mut Vec<String>, animal: String) {
     }
 }
 
-fn find_assets_root() -> Option<PathBuf> {
+fn find_asset_roots() -> Vec<PathBuf> {
     runtime_root_candidates()
         .into_iter()
         .map(|root| root.join("assets"))
-        .find(|path| path.is_dir())
+        .filter(|path| path.is_dir())
+        .fold(Vec::new(), |mut roots, path| {
+            push_unique_path(&mut roots, path);
+            roots
+        })
 }
 
 fn runtime_root_candidates() -> Vec<PathBuf> {
@@ -792,11 +1694,7 @@ unsafe extern "system" fn wnd_proc(
                 return 0;
             }
             if is_settings_button(x, y) {
-                message_box(
-                    hwnd,
-                    "설정창은 P5에서 만나요.\n지금은 P0 기술 검증 중이에요.",
-                    "TypingPet",
-                );
+                open_settings_window(hwnd);
                 return 0;
             }
             0
@@ -1065,7 +1963,15 @@ impl Frame {
 }
 
 unsafe fn draw_asset_frame(hdc: Hdc, frame: Frame) -> bool {
-    let Some(Some(asset_set)) = ASSET_CACHE.get() else {
+    let Some(cache) = ASSET_CACHE.get() else {
+        return false;
+    };
+
+    let Ok(asset_set) = cache.lock() else {
+        return false;
+    };
+
+    let Some(asset_set) = asset_set.as_ref() else {
         return false;
     };
 
@@ -1073,7 +1979,15 @@ unsafe fn draw_asset_frame(hdc: Hdc, frame: Frame) -> bool {
 }
 
 unsafe fn draw_asset_frame_graphics(graphics: *mut GpGraphics, frame: Frame) -> bool {
-    let Some(Some(asset_set)) = ASSET_CACHE.get() else {
+    let Some(cache) = ASSET_CACHE.get() else {
+        return false;
+    };
+
+    let Ok(asset_set) = cache.lock() else {
+        return false;
+    };
+
+    let Some(asset_set) = asset_set.as_ref() else {
         return false;
     };
 
@@ -1511,6 +2425,12 @@ fn prepare_runtime_config() -> Result<PathBuf, String> {
 
     ensure_writable(&exe_dir)?;
 
+    let assets_dir = exe_dir.join("assets");
+    fs::create_dir_all(&assets_dir).map_err(|_| cannot_save_message())?;
+    for animal_dir in ["cat", "dog", "hedgehog", "user"] {
+        fs::create_dir_all(assets_dir.join(animal_dir)).map_err(|_| cannot_save_message())?;
+    }
+
     let config_dir = exe_dir.join("config");
     fs::create_dir_all(&config_dir).map_err(|_| cannot_save_message())?;
 
@@ -1535,20 +2455,84 @@ fn cannot_save_message() -> String {
         .to_string()
 }
 
-fn read_saved_position(settings_path: &Path) -> Option<(i32, i32)> {
-    let text = fs::read_to_string(settings_path).ok()?;
-    let x = json_i32_after(&text, "\"mainWindow\"", "\"x\"")?;
-    let y = json_i32_after(&text, "\"mainWindow\"", "\"y\"")?;
-    if is_position_visible(x, y) {
-        Some((x, y))
-    } else {
-        None
+fn load_or_recover_settings(settings_path: &Path) -> Result<AppSettings, String> {
+    if settings_path.exists() {
+        if let Some(settings) = read_settings(settings_path) {
+            return Ok(settings);
+        }
+
+        backup_broken_settings(settings_path);
     }
+
+    let settings = AppSettings::default();
+    write_settings(settings_path, &settings)?;
+    Ok(settings)
 }
 
-fn read_selected_animal(settings_path: &Path) -> Option<String> {
+fn read_settings(settings_path: &Path) -> Option<AppSettings> {
     let text = fs::read_to_string(settings_path).ok()?;
-    json_string_after(&text, "\"selectedAnimal\"")
+    parse_settings(&text)
+}
+
+fn parse_settings(text: &str) -> Option<AppSettings> {
+    let trimmed = text.trim();
+    if !trimmed.starts_with('{') || !trimmed.ends_with('}') {
+        return None;
+    }
+
+    if json_i32_at_root(text, "\"schemaVersion\"")? != 1 {
+        return None;
+    }
+
+    let mut settings = AppSettings::default();
+    if let Some(selected_animal) = json_string_after(text, "\"selectedAnimal\"") {
+        settings.selected_animal = sanitize_animal_name(&selected_animal);
+    }
+    if let Some(use_user_assets) = json_bool_after(text, "\"useUserAssets\"") {
+        settings.use_user_assets = use_user_assets;
+    }
+    if let Some(api_provider) = json_string_after(text, "\"apiProvider\"") {
+        settings.api_provider = sanitize_api_provider(&api_provider);
+    }
+    if let Some(fast_typing_effect_enabled) = json_bool_after(text, "\"fastTypingEffectEnabled\"") {
+        settings.fast_typing_effect_enabled = fast_typing_effect_enabled;
+    }
+
+    settings.main_window_x = json_i32_after(text, "\"mainWindow\"", "\"x\"");
+    settings.main_window_y = json_i32_after(text, "\"mainWindow\"", "\"y\"");
+    settings.settings_window_x = json_i32_after(text, "\"settingsWindow\"", "\"x\"");
+    settings.settings_window_y = json_i32_after(text, "\"settingsWindow\"", "\"y\"");
+
+    Some(settings)
+}
+
+fn backup_broken_settings(settings_path: &Path) {
+    if !settings_path.exists() {
+        return;
+    }
+
+    let broken_path = settings_path.with_extension("json.broken");
+    let _ = fs::remove_file(&broken_path);
+    let _ = fs::rename(settings_path, broken_path);
+}
+
+fn write_settings(settings_path: &Path, settings: &AppSettings) -> Result<(), String> {
+    let tmp_path = settings_path.with_extension("json.tmp");
+    fs::write(&tmp_path, settings.to_json()).map_err(|_| cannot_save_message())?;
+
+    if fs::rename(&tmp_path, settings_path).is_err() {
+        let _ = fs::remove_file(settings_path);
+        fs::rename(&tmp_path, settings_path).map_err(|_| cannot_save_message())?;
+    }
+
+    Ok(())
+}
+
+fn json_i32_at_root(text: &str, key: &str) -> Option<i32> {
+    let key_index = text.find(key)?;
+    let after_key = &text[key_index + key.len()..];
+    let colon_index = after_key.find(':')?;
+    parse_json_i32(after_key[colon_index + 1..].trim_start())
 }
 
 fn json_i32_after(text: &str, section: &str, key: &str) -> Option<i32> {
@@ -1559,11 +2543,15 @@ fn json_i32_after(text: &str, section: &str, key: &str) -> Option<i32> {
     let colon_index = after_key.find(':')?;
     let after_colon = after_key[colon_index + 1..].trim_start();
 
-    if after_colon.starts_with("null") {
+    parse_json_i32(after_colon)
+}
+
+fn parse_json_i32(text: &str) -> Option<i32> {
+    if text.starts_with("null") {
         return None;
     }
 
-    let number_len = after_colon
+    let number_len = text
         .chars()
         .take_while(|ch| ch.is_ascii_digit() || *ch == '-')
         .count();
@@ -1571,7 +2559,7 @@ fn json_i32_after(text: &str, section: &str, key: &str) -> Option<i32> {
         return None;
     }
 
-    after_colon[..number_len].parse().ok()
+    text[..number_len].parse().ok()
 }
 
 fn json_string_after(text: &str, key: &str) -> Option<String> {
@@ -1584,7 +2572,26 @@ fn json_string_after(text: &str, key: &str) -> Option<String> {
     Some(after_quote[..end_quote].to_string())
 }
 
+fn json_bool_after(text: &str, key: &str) -> Option<bool> {
+    let key_index = text.find(key)?;
+    let after_key = &text[key_index + key.len()..];
+    let colon_index = after_key.find(':')?;
+    let after_colon = after_key[colon_index + 1..].trim_start();
+
+    if after_colon.starts_with("true") {
+        Some(true)
+    } else if after_colon.starts_with("false") {
+        Some(false)
+    } else {
+        None
+    }
+}
+
 fn is_position_visible(x: i32, y: i32) -> bool {
+    is_window_position_visible(x, y, WINDOW_SIZE, WINDOW_SIZE)
+}
+
+fn is_window_position_visible(x: i32, y: i32, width: i32, height: i32) -> bool {
     unsafe {
         let mut work_area: Rect = zeroed();
         let ok = SystemParametersInfoW(
@@ -1598,51 +2605,22 @@ fn is_position_visible(x: i32, y: i32) -> bool {
             return true;
         }
 
-        x >= work_area.left - WINDOW_SIZE
-            && y >= work_area.top - WINDOW_SIZE
+        x >= work_area.left - width
+            && y >= work_area.top - height
             && x <= work_area.right
             && y <= work_area.bottom
     }
 }
 
 unsafe fn save_current_position(hwnd: Hwnd) {
-    let Some(settings_path) = SETTINGS_PATH.get() else {
-        return;
-    };
-
     let mut rect: Rect = zeroed();
     if GetWindowRect(hwnd, &mut rect) == 0 {
         return;
     }
 
-    let settings = format!(
-        concat!(
-            "{{\n",
-            "  \"schemaVersion\": 1,\n",
-            "  \"selectedAnimal\": \"cat\",\n",
-            "  \"useUserAssets\": false,\n",
-            "  \"mainWindow\": {{\n",
-            "    \"x\": {},\n",
-            "    \"y\": {}\n",
-            "  }},\n",
-            "  \"settingsWindow\": {{\n",
-            "    \"x\": null,\n",
-            "    \"y\": null\n",
-            "  }},\n",
-            "  \"apiProvider\": \"replicate\",\n",
-            "  \"fastTypingEffectEnabled\": false\n",
-            "}}\n"
-        ),
-        rect.left, rect.top
-    );
-
-    let tmp_path = settings_path.with_extension("json.tmp");
-    if fs::write(&tmp_path, settings).is_ok() {
-        if fs::rename(&tmp_path, settings_path).is_err() {
-            let _ = fs::remove_file(settings_path);
-            let _ = fs::rename(&tmp_path, settings_path);
-        }
-    }
+    let _ = update_settings(|settings| {
+        settings.set_main_window_position(rect.left, rect.top);
+    });
 }
 
 unsafe fn message_box(hwnd: Hwnd, text: &str, title: &str) {
@@ -1664,12 +2642,64 @@ fn wide_path(path: &Path) -> Vec<u16> {
     path.as_os_str().encode_wide().chain(Some(0)).collect()
 }
 
+fn sanitize_animal_name(value: &str) -> String {
+    match value.trim().to_ascii_lowercase().as_str() {
+        "cat" => "cat".to_string(),
+        "dog" => "dog".to_string(),
+        "hedgehog" => "hedgehog".to_string(),
+        "user" => "user".to_string(),
+        _ => "cat".to_string(),
+    }
+}
+
+fn sanitize_api_provider(value: &str) -> String {
+    match value.trim().to_ascii_lowercase().as_str() {
+        "replicate" => "replicate".to_string(),
+        "local" => "local".to_string(),
+        _ => "replicate".to_string(),
+    }
+}
+
+fn json_optional_i32(value: Option<i32>) -> String {
+    value
+        .map(|number| number.to_string())
+        .unwrap_or_else(|| "null".to_string())
+}
+
+fn json_bool(value: bool) -> &'static str {
+    if value {
+        "true"
+    } else {
+        "false"
+    }
+}
+
+fn escape_json_string(value: &str) -> String {
+    let mut escaped = String::new();
+    for ch in value.chars() {
+        match ch {
+            '"' => escaped.push_str("\\\""),
+            '\\' => escaped.push_str("\\\\"),
+            '\n' => escaped.push_str("\\n"),
+            '\r' => escaped.push_str("\\r"),
+            '\t' => escaped.push_str("\\t"),
+            ch if ch.is_control() => {}
+            ch => escaped.push(ch),
+        }
+    }
+    escaped
+}
+
 fn rgb(r: u8, g: u8, b: u8) -> Colorref {
     (r as u32) | ((g as u32) << 8) | ((b as u32) << 16)
 }
 
 fn argb(a: u8, r: u8, g: u8, b: u8) -> u32 {
     ((a as u32) << 24) | ((r as u32) << 16) | ((g as u32) << 8) | b as u32
+}
+
+fn loword(value: usize) -> u16 {
+    (value & 0xffff) as u16
 }
 
 fn loword_signed(value: u32) -> i16 {
