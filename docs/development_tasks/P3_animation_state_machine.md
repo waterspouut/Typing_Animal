@@ -14,6 +14,18 @@
 - 입력이 다시 발생하면 즉시 `typing`으로 복귀합니다.
 - 빠른 타이핑 특수 연출은 후순위입니다.
 
+## 현재 프로토타입 반영 상태
+
+- 상태 enum은 `Frame::Idle`, `PressLeft`, `PressRight`, `NodLeft`, `NodRight`, `SleepIn`, `SleepOut`으로 구현되어 있습니다.
+- `typing`, `idle`, `nod_off`, `sleep` 전환은 `lastTypedAt` 기준으로 동작합니다.
+- 키 입력 1회당 `press_left` 또는 `press_right` 중 하나의 눌림 프레임만 짧게 표시합니다.
+- PNG 로딩은 Windows GDI+로 구현했습니다.
+- 투명 처리는 색상키가 아니라 `UpdateLayeredWindow`의 per-pixel alpha 방식으로 처리합니다.
+- 현재 선택 동물의 7장 PNG가 모두 정상일 때 해당 세트를 사용하고, 없으면 `cat -> dog -> hedgehog` 순서로 정상 세트를 찾습니다.
+- 현재 저장된 실제 에셋 세트는 `assets/dog/`입니다.
+- 512x512가 아니거나 손상된 PNG가 있으면 해당 동물 세트를 사용하지 않고 다음 fallback으로 넘어갑니다.
+- 정상 에셋 세트가 하나도 없으면 기존 코드 placeholder를 표시해 빈 창이 되지 않게 합니다.
+
 ## 구현 순서
 
 1. 애니메이션 상태 enum을 정의합니다.
@@ -85,6 +97,8 @@ AnimalAssetSet
 - PNG 파일을 메모리에 로드합니다.
 - 512x512인지 확인합니다.
 - 투명 PNG인지 확인합니다.
+- 1:1이 아닌 원본은 비율을 깨서 늘리지 않고, 투명 512x512 캔버스에 contain 방식으로 정규화합니다.
+- 직접 만든 에셋은 `tools/normalize-assets.ps1`로 미리 정규화할 수 있습니다.
 - 렌더링 시 512x512 원본을 128x128 본체 창에 맞춰 표시합니다.
 - 축소 표시 후에도 픽셀 그래픽 느낌과 핵심 실루엣이 유지되는지 확인합니다.
 - 누락/손상 파일이 있으면 기본 동물로 fallback합니다.
@@ -92,6 +106,7 @@ AnimalAssetSet
 완료 기준:
 
 - 정상 에셋은 로드됩니다.
+- 가로/세로가 다른 누끼 PNG를 넣어도 찌그러지지 않습니다.
 - 누락 에셋이 있어도 앱이 크래시하지 않습니다.
 
 ### P3-03. typing 애니메이션

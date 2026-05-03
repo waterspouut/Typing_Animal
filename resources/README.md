@@ -20,3 +20,12 @@ resources/app_icon_1024.png
 - 원본 PNG는 1024x1024 또는 512x512 권장
 - 아이콘에는 작은 크기에서도 알아볼 수 있는 동물 얼굴 또는 키보드 요소를 사용
 - `.ico` 안에는 16, 24, 32, 48, 64, 128, 256 크기를 포함하면 좋음
+
+PNG 원본에서 `app.ico`를 다시 만들 때는 아래 도구를 사용합니다.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\create-app-icon.ps1 `
+  -InputPng "C:\Users\smp05\Downloads\appico.png" `
+  -OutputIco "resources\app.ico" `
+  -Overwrite
+```
