@@ -8,13 +8,16 @@ The core feeling of the app is "cuteness that makes you want to keep typing" and
 
 ## Project Overview
 
-- Name: Undecided
+- Name: TypingPet
+- Executable name: `TypingPet.exe`
 - Form: Windows-only portable executable
 - Run method: Install-free `.exe`
+- Minimum supported OS: Windows 10 or later
 - Default behavior: Usable without an internet connection
 - AI asset generation: Available only when connected to the internet
 - Distribution direction: Free, non-commercial release
 - Account/payment: Not required
+- Code license: MIT
 
 ## Core User Experience
 
@@ -31,6 +34,7 @@ The core feeling of the app is "cuteness that makes you want to keep typing" and
 - Window movement: Draggable with the mouse
 - Screen behavior: Not fullscreen; a small overlay that does not interfere with other work
 - Background: Only the animal and a small keyboard object are visible; everything else is transparent
+- Transparent area clicks: Clicks should pass through to the app underneath when possible
 - Taskbar: Show an icon
 - Taskbar icon click: Only focuses the app
 - Keyboard input detection: Reacts to all keyboard input that can be detected by the OS
@@ -173,6 +177,15 @@ config/
   secret.dat
 ```
 
+Default animal PNG files should be placed in the same structure during development.
+
+- Cat: `assets/cat/`
+- Dog: `assets/dog/`
+- Hedgehog: `assets/hedgehog/`
+- User-generated assets: `assets/user/`
+
+The app icon is a build resource and should be saved as `resources/app.ico`.
+
 Values stored in `settings.json`:
 
 - Last selected animal
@@ -187,8 +200,8 @@ If the executable is located in a folder that cannot be written to, asset saving
 Example message:
 
 ```text
-Assets cannot be saved in the current folder.
-Please move the executable to a writable folder and run it again.
+I cannot save things here.
+Please move TypingPet.exe to a writable folder and run it again.
 ```
 
 ## AI Asset Generation
@@ -337,9 +350,12 @@ To preserve the portable executable structure, storing encrypted data in `config
 
 Considering Windows-only support, install-free `.exe`, and the 250MB RAM limit, a native app is more suitable than Electron.
 
-Candidates:
+Selected technology:
 
 - Rust + Win32 API
+
+Fallback candidate:
+
 - C# WPF/WinUI self-contained
 
 Main implementation elements:
