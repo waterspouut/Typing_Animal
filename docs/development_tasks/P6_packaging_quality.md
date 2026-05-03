@@ -1,5 +1,25 @@
 # P6. 패키징/품질 검증
 
+## P6 status
+
+In progress.
+
+- `tools/validate-assets.ps1` validates required frame files, PNG signatures, 512x512 dimensions, and transparency support.
+- `tools/build-portable.ps1` creates the portable package at `dist/TypingPet/`.
+- The portable package includes `TypingPet.exe`, `assets/`, `resources/`, an empty `config/`, README files, and `LICENSE`.
+- Runtime-local `config/settings.json` and `config/secret.dat` are not copied from the development workspace.
+- Default assets are now present for `assets/cat/`, `assets/dog/`, and `assets/hedgehog/`.
+- `.\tools\build-portable.ps1 -StrictAssets` passes the 21-frame asset gate.
+- Remaining P6 work is manual runtime QA: offline launch, settings persistence, DPI/multi-monitor checks, privacy check, and memory/long-run stability measurement.
+
+Commands:
+
+```powershell
+.\tools\build-portable.ps1
+.\tools\validate-assets.ps1
+.\tools\validate-assets.ps1 -Strict
+```
+
 ## 목표
 
 P1부터 P5까지 구현된 오프라인 코어 앱을 실제 배포 가능한 MVP 상태로 검증합니다. 이 단계의 목표는 "인터넷 없이 실행해서 바로 귀여운 타이핑 반응을 경험할 수 있는가"입니다.
